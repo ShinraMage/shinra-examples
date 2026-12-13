@@ -231,6 +231,21 @@ win and loss — live in `game/game4.rs`, the only module allowed to write
 target/debug/shinra run game4
 ```
 
+### game8 — 畫符
+
+Designed for one finger first. Ghosts close in on a cat, each carrying a shape
+(`—`, `|`, `V`, `Λ`, zigzag); draw it anywhere and every ghost bearing it is
+gone. Three lives; a tap starts again. `game/game8.rs` reads `input.gesture`
+and nothing else of the finger.
+
+## Playing by touch
+
+The engine reports strokes, and also reads a tap as space and enter and a swipe
+as that arrow, which is all game2 and game3 need. In game5 a swipe pushes a
+tile the way the finger went. game1 takes a swipe
+for the next model and a tap for the next look; in game4 the ship follows the
+finger; in game6 a tap draws and a swipe up or right places the card.
+
 ## Things that will bite you
 
 - A module loses its `static`s when it is hot-swapped. State that must survive

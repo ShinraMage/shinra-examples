@@ -112,6 +112,11 @@ pub extern "C" fn tick(frame: u32) -> u32 {
             dx += 1.0;
         }
         let ship = &mut *se_row::<Sprite>(&cs, SHIP);
+        // A finger on the screen is where the ship should be.
+        if input.mouse_down != 0 {
+            let to = (input.mouse_x * 2.0 - 1.0) * HALF_W;
+            dx = ((to - ship.pos[0]) / (4.2 * dt)).clamp(-2.0, 2.0);
+        }
         ship.pos[0] = (ship.pos[0] + dx * 4.2 * dt).clamp(-EDGE, EDGE);
         let ship_pos = ship.pos;
 

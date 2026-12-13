@@ -1,20 +1,24 @@
 <!doctype html>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
 <title>shinra</title>
 <style>
-  body { margin: 0; background: #111; color: #ddd; font: 12px system-ui, sans-serif;
-         user-select: none; -webkit-user-select: none; touch-action: none; }
-  canvas { display: block; width: 100%; max-width: 640px; margin: 0 auto; aspect-ratio: 8 / 5; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color: #ddd;
+               font: 12px system-ui, sans-serif; user-select: none; -webkit-user-select: none;
+               touch-action: none; overscroll-behavior: none; }
+  /* The game is 8:5; the whole page around the buttons is where you draw. */
+  #screen { display: block; width: min(100vw, 640px, (100vh - 180px) * 1.6); margin: 0 auto; aspect-ratio: 8 / 5; }
+  #trail { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #bar, #pad { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; justify-content: center; align-items: center; }
   button { min-width: 44px; height: 40px; background: #333; color: #eee; border: 1px solid #555;
-           border-radius: 6px; font-size: 14px; touch-action: none; }
+           border-radius: 6px; font-size: 14px; }
   button.on { background: #666; }
-  pre { margin: 4px; white-space: pre-wrap; }
+  pre { margin: 4px; white-space: pre-wrap; text-align: center; opacity: .45; }
   .err { color: #f66; }
 </style>
-<div id="bar"><button id="prev">&#9664;</button><b id="name">…</b><button id="next">&#9654;</button></div>
+<div id="bar"><button id="prev" aria-label="previous game">&#9664;</button><b id="name">…</b><button id="next" aria-label="next game">&#9654;</button></div>
 <canvas id="screen" width="320" height="200"></canvas>
 <div id="pad"></div>
+<canvas id="trail"></canvas>
 <pre id="status">loading…</pre>
 <script type="module" src="player.js"></script>

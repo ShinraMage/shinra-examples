@@ -24,6 +24,10 @@ const MODELS: u32 = 3;
 const KEY_M: u32 = 1 << 12;
 const KEY_G: u32 = 1 << 6;
 
+const GESTURE_TAP: u32 = 1;
+const GESTURE_LEFT: u32 = 2;
+const GESTURE_RIGHT: u32 = 3;
+
 #[no_mangle]
 pub extern "C" fn tick(frame: u32) -> u32 {
     unsafe {
@@ -36,11 +40,12 @@ pub extern "C" fn tick(frame: u32) -> u32 {
         // `m` cycles the model. The control layer's whole effect is this
         // number; what it means is the pipeline's business, and the host
         // never learns either.
-        if input.pressed & KEY_M != 0 {
+        // By finger: a swipe sideways for the next model, a tap for the look.
+        if input.pressed & KEY_M != 0 || input.gesture == GESTURE_LEFT || input.gesture == GESTURE_RIGHT {
             look.asset = (look.asset + 1) % MODELS;
         }
         // `g` cycles the look, the same way.
-        if input.pressed & KEY_G != 0 {
+        if input.pressed & KEY_G != 0 || input.gesture == GESTURE_TAP {
             look.graph = (look.graph + 1) % 2;
         }
         // Three bodies, and a fourth that arrives after a second — a roster

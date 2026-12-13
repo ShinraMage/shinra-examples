@@ -2,17 +2,22 @@
 //!
 //! The same three modules `shinra run` loads, on the browser's own
 //! `WebAssembly` (through `se-vm`), replayed by the same `se-gpu` on wgpu's
-//! WebGPU backend. The page only fetches files, collects input and drives the
-//! frame loop; everything that touches the arena or the GPU is Rust.
+//! WebGPU backend, played with the same `se-play` as the terminal: its fixed
+//! steps, touch strokes, gamepad mapping, sound and deck. The page only
+//! fetches files, passes raw input through and makes the noise.
 //!
 //! Differences from native: no fuel budget (the Web API has none, so a runaway
-//! stage hangs the tab), no hot reload and no sound.
+//! stage hangs the tab) and no hot reload.
 
 #![cfg(target_arch = "wasm32")]
 
 use se_gpu::present::Presenter;
 use se_gpu::{command, Gpu};
-use se_vm::input::Keys;
+use se_play::deck::Deck;
+use se_play::sound::{self, AudioSink};
+use se_play::step::Stepper;
+use se_play::touch::Finger;
+use se_vm::input::{Keys, Pad};
 use se_vm::memory::Slot;
 use se_vm::Vm;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -23,6 +28,8 @@ use wasm_bindgen::prelude::*;
 const ROWS: u32 = 1024;
 /// A surface format every WebGPU canvas accepts.
 const SURFACE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// The canvas is 8:5; a finger's positions are kept in units of its height.
+const WIDE: f32 = 1.6;
 
 fn js(e: impl std::fmt::Display) -> JsError {
     JsError::new(&format!("{e:#}"))
@@ -34,16 +41,37 @@ struct Screen {
     presenter: Presenter,
 }
 
+/// Sounds the game asked for, waiting for the page to play them.
+#[derive(Default)]
+struct PageSink(Vec<(Vec<u8>, f32)>);
+
+impl AudioSink for PageSink {
+    fn play(&mut self, bytes: &[u8], gain: f32) {
+        self.0.push((bytes.to_vec(), gain));
+    }
+}
+
+/// Which of `count` games is `delta` swipes from `current`.
+#[wasm_bindgen]
+pub fn step_deck(count: u32, current: u32, delta: i32) -> u32 {
+    let mut deck = Deck::new(vec![(); count as usize]);
+    deck.current = current as usize;
+    deck.step(delta);
+    deck.current as u32
+}
+
 #[wasm_bindgen]
 pub struct Player {
     vm: Vm,
     screen: Option<Screen>,
     /// Simulation frames run so far.
     index: u32,
-    /// Real time not yet spent on simulation steps.
-    acc: f32,
-    /// Keys held at the last frame that stepped, for the pressed/released edges.
+    stepper: Stepper,
+    finger: Finger,
+    /// Keys and pad buttons held at the last draw, for the edges.
     was: u32,
+    pad_was: u32,
+    sounds: PageSink,
     /// Validation and other errors the device reported on its own.
     gpu_errors: Arc<AtomicU32>,
 }
@@ -57,8 +85,11 @@ impl Player {
             vm: Vm::new(contract_wasm, ROWS).map_err(js)?,
             screen: None,
             index: 0,
-            acc: 0.0,
+            stepper: Stepper::default(),
+            finger: Finger::default(),
             was: 0,
+            pad_was: 0,
+            sounds: PageSink::default(),
             gpu_errors: Arc::default(),
         })
     }
@@ -139,36 +170,70 @@ impl Player {
         Ok(())
     }
 
+    /// The finger is down at `x`,`y`, as fractions of the canvas (it may be
+    /// outside it: the whole page takes strokes). Every position, in order,
+    /// before the `frame` that follows. Not from an event handler: the player
+    /// is borrowed while `done` is awaited, and a call then throws.
+    pub fn touch(&mut self, x: f32, y: f32) {
+        self.finger.point([x * WIDE, y]);
+    }
+
     /// One displayed frame: advance by whole fixed steps for `dt` seconds of
-    /// real time, then draw. Returns the steps taken, so the page knows
-    /// whether the keys it passed were consumed.
+    /// real time, then draw. `held` is the keys down now (with any pressed
+    /// and let go since the last frame); `x`,`y`,`down` the finger;
+    /// `buttons`/`axes` a standard gamepad's, or zero and empty.
+    #[allow(clippy::too_many_arguments)]
     pub fn frame(
         &mut self,
         dt: f32,
         held: u32,
-        mouse_x: f32,
-        mouse_y: f32,
-        mouse_down: bool,
-    ) -> Result<u32, JsError> {
-        self.acc += dt.min(0.1);
-        let steps = ((self.acc / se_vm::clock::STEP) as u32).min(4);
-        self.acc -= steps as f32 * se_vm::clock::STEP;
-        let keys = Keys::from_held(held, self.was, [mouse_x, mouse_y], mouse_down);
-        self.vm.set_input(keys).map_err(js)?;
-        if steps == 0 {
-            self.vm.record_only().map_err(js)?;
-        } else {
-            self.was = held;
+        x: f32,
+        y: f32,
+        down: bool,
+        buttons: u32,
+        axes: &[f32],
+    ) -> Result<(), JsError> {
+        let mouse = [x.clamp(0.0, 1.0), y.clamp(0.0, 1.0)];
+        let mut keys = Keys::from_held(held, self.was, mouse, down);
+        self.was = held;
+        self.finger.update(down, |p| [(p[0] / WIDE).clamp(0.0, 1.0), p[1].clamp(0.0, 1.0)], &mut keys);
+        let mut sticks = [0.0; 4];
+        for (s, a) in sticks.iter_mut().zip(axes) {
+            *s = *a;
         }
-        for _ in 0..steps {
+        let pad: Pad = se_play::pad::standard(buttons, sticks, self.pad_was);
+        self.pad_was = pad.down;
+
+        let draw = self.stepper.draw(dt, keys, pad);
+        if draw.steps == 0 {
+            self.vm.set_input(draw.keys(0)).map_err(js)?;
+            self.vm.record_only().map_err(js)?;
+        }
+        for i in 0..draw.steps {
+            self.vm.set_input(draw.keys(i)).map_err(js)?;
+            self.vm.set_pad(draw.pad(i)).map_err(js)?;
             self.vm.frame(self.index).map_err(js)?;
             self.index += 1;
+            if let Some(event) = self.vm.take_sound().map_err(js)? {
+                if let Err(w) = sound::dispatch(&self.vm, event, &mut self.sounds) {
+                    web_sys::console::warn_1(&w.into());
+                }
+            }
         }
         for o in self.vm.take_overruns() {
             web_sys::console::warn_1(&o.into());
         }
-        self.draw()?;
-        Ok(steps)
+        self.draw()
+    }
+
+    /// Sounds asked for since the last call, as `[bytes, gain]` pairs.
+    pub fn take_sounds(&mut self) -> js_sys::Array {
+        std::mem::take(&mut self.sounds.0)
+            .into_iter()
+            .map(|(bytes, gain)| {
+                js_sys::Array::of2(&js_sys::Uint8Array::from(bytes.as_slice()), &JsValue::from_f64(gain as f64))
+            })
+            .collect()
     }
 
     /// Exactly what `shinra shot -n frames` does after `start`, so the two

@@ -2,10 +2,14 @@
 
 `host/lib.rs` runs a game in a browser on the engine's own Rust: `se-vm` loads
 the modules on the browser's `WebAssembly`, and `se-gpu` replays the recorded
-frame on wgpu's WebGPU backend. There is no WebGL fallback. `index.html` and
-`player.js` fetch files, collect input and drive the frame loop.
+frame on wgpu's WebGPU backend. There is no WebGL fallback. What input means
+(fixed steps, touch strokes, gamepad layout, sound, which game is next) is the
+engine's `se-play`, as in the terminal; `index.html` and `player.js` only fetch
+files, pass raw input through, play the sounds and drive the frame loop.
 
-**Status:** all seven example games run, with wgpu reporting `BrowserWebGpu`
+A row of key buttons sits under the game; the rest of the page takes strokes.
+
+**Status:** all eight example games run, with wgpu reporting `BrowserWebGpu`
 and no GPU errors, on:
 
 - an ASUS Zenfone 9 (Android 13, Adreno 730, Chrome 156) at 60 fps, with **no
@@ -56,5 +60,5 @@ adb shell am force-stop org.chromium.chrome
 ## Differences from native
 
 - No fuel budget: a runaway stage hangs the tab.
-- No hot reload, no sound, no gamepad.
+- No hot reload.
 - `Vm::bytes()` copies the whole 20 MiB memory once per frame.

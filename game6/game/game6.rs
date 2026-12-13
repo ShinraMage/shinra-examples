@@ -26,6 +26,10 @@ const ZONE_FOUNDATION: u32 = 2;
 const KEY_SPACE: u32 = 1 << 26;
 const KEY_ENTER: u32 = 1 << 27;
 
+const GESTURE_TAP: u32 = 1;
+const GESTURE_RIGHT: u32 = 3;
+const GESTURE_UP: u32 = 4;
+
 const HALF_W: f32 = 2.4;
 const HALF_H: f32 = 1.6;
 
@@ -61,7 +65,14 @@ pub extern "C" fn tick(frame: u32) -> u32 {
             return 0;
         }
 
-        if input.pressed & KEY_SPACE != 0 && waste_card(&cc).is_none() {
+        // A tap is also space and enter, which here are two different moves, so
+        // a finger is read as itself: tap to draw, swipe up or right to place.
+        let (draw, place) = match input.gesture {
+            0 => (input.pressed & KEY_SPACE != 0, input.pressed & KEY_ENTER != 0),
+            g => (g == GESTURE_TAP, g == GESTURE_RIGHT || g == GESTURE_UP),
+        };
+
+        if draw && waste_card(&cc).is_none() {
             if let Some(i) = next_stock(&cc) {
                 (*se_row::<Card>(&cc, i)).zone = ZONE_WASTE;
                 (*se_row::<Sprite>(&cs, i)).pos = WASTE_POS;
@@ -70,7 +81,7 @@ pub extern "C" fn tick(frame: u32) -> u32 {
             }
         }
 
-        if input.pressed & KEY_ENTER != 0 {
+        if place {
             if let Some(i) = waste_card(&cc) {
                 let suit = (*se_row::<Card>(&cc, i)).suit;
                 let rank = (*se_row::<Card>(&cc, i)).rank;

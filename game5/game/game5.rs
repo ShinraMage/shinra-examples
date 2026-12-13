@@ -49,10 +49,17 @@ pub extern "C" fn tick(frame: u32) -> u32 {
 
         // Exactly one arrow key, on its fresh edge: `pressed`, not `down`, so
         // a held key moves one tile rather than one per frame.
-        let up = input.pressed & KEY_UP != 0;
-        let down = input.pressed & KEY_DOWN != 0;
-        let left = input.pressed & KEY_LEFT != 0;
-        let right = input.pressed & KEY_RIGHT != 0;
+        // A finger pushes the tile: swiping left brings in the tile on the
+        // blank's right, the opposite of what the arrow key names.
+        let (up, down, left, right) = match input.gesture {
+            0 => (
+                input.pressed & KEY_UP != 0,
+                input.pressed & KEY_DOWN != 0,
+                input.pressed & KEY_LEFT != 0,
+                input.pressed & KEY_RIGHT != 0,
+            ),
+            g => (g == 5, g == 4, g == 3, g == 2),
+        };
         if up as u32 + down as u32 + left as u32 + right as u32 != 1 {
             return 0;
         }

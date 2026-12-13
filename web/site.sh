@@ -44,6 +44,7 @@ crate-type = ["cdylib"]
 se-contract = { path = "$engine/crates/se-contract" }
 se-vm = { path = "$engine/crates/se-vm" }
 se-gpu = { path = "$engine/crates/se-gpu" }
+se-play = { path = "$engine/crates/se-play" }
 anyhow = "1"
 wgpu = "27"
 js-sys = "0.3"

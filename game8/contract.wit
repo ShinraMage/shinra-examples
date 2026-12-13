@@ -1,0 +1,27 @@
+// game8's contract: a cat, the ghosts coming for it, and the shapes that stop
+// them. Played with one finger: draw what floats over a ghost's head.
+package shinra:game8@0.1.0;
+
+interface components {
+  use shinra:engine/types.{vec2, vec4};
+
+  /// One rectangle, and the instance input of the only draw. `uv.x` is what
+  /// the shader draws (cat, ghost, heart, shape); `uv.y` the symbol it bears.
+  record sprite { pos: vec2, size: vec2, tint: vec4, uv: vec4 }
+
+  /// How a row moves. `live == 0` is a parked row, drawn at zero size.
+  record actor { vel: vec2, symbol: u32, live: u32 }
+}
+
+interface pools {
+  use components.{sprite, actor};
+
+  record sprites { s: sprite, a: actor }
+}
+
+interface control {
+  record view { half-w: f32, half-h: f32, cx: f32, cy: f32 }
+
+  /// `alive` is 1 while the cat has lives left.
+  record run { alive: u32, lives: u32, score: u32, spawn-t: f32, flash-t: f32, rng: u32 }
+}
