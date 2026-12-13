@@ -8,4 +8,4 @@ mkdir _engine
 curl -fsSL https://github.com/shinra-engine/shinra-engine/releases/latest/download/shinra-linux-x86_64.tar.gz \
     | tar -xz -C _engine --strip-components=1
 echo "engine $(cat _engine/VERSION)"
-sh _engine/scripts/site.sh . _site
+ENGINE=_engine sh web/site.sh _site

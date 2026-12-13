@@ -12,6 +12,21 @@ game cannot be expressed with the engine surface as it stands, that is a
 missing primitive and a planning decision — not something to fix by teaching
 the engine about your game.
 
+## In a browser
+
+The browser player is this repository's ([`web/`](web/README.md)): the page
+and the Rust behind it. The engine supplies the replaceable core it is built
+on.
+
+```sh
+./build.sh                             # with the latest released engine, into _site/
+web/site.sh                            # with ../shinra-engine as it is now
+python3 -m http.server -d _site 8765
+```
+
+`?game=game3` picks a game. On Android, `adb reverse tcp:8765 tcp:8765`, then
+open `http://localhost:8765/`.
+
 ## The layout rule
 
 > **A `.rs` at depth 1 is a module. Anything deeper is a source file inside
